@@ -2904,7 +2904,7 @@ document.getElementById('nuevo-cancelar-btn').addEventListener('click', cerrarNu
 fabSaldo.addEventListener('click', () => {
   if(miRol === 'visitante') return; // resguardo extra: el botón ya está oculto para visitante
   abrirNuevoModal();
-  nmCliente.focus();
+  if(nmFecha._fpTxt) nmFecha._fpTxt.focus(); else nmCliente.focus();
 });
 
 fabEditar.addEventListener('click', async () => {
@@ -3325,8 +3325,15 @@ document.addEventListener('keydown', e => {
   if(document.querySelector('[id$="-modal"]:not(.hidden)')) return;
   e.preventDefault();
   if(k === 'n'){ abrirNuevoClienteModal(); ncNombre.focus(); }
-  else if(currentTab === 'revision'){ abrirNuevaRevisionModal(); }
-  else { abrirNuevoModal(); nmCliente.focus(); }
+  else if(currentTab === 'revision'){
+    abrirNuevaRevisionModal();
+    const f = document.getElementById('nr-fecha-revision');
+    if(f && f._fpTxt) f._fpTxt.focus();
+  }
+  else {
+    abrirNuevoModal();
+    if(nmFecha._fpTxt) nmFecha._fpTxt.focus();
+  }
 });
 </script>
 </body>
