@@ -1163,6 +1163,7 @@ async function aplicarRecalculoLocal_(resultados){
       .filter(m => !nombres.has(m['Cliente']))
       .concat(nuevos)
       .sort((a, b) => ordenComparable_(a['Orden']) - ordenComparable_(b['Orden']));
+    movimientosCambiaron_();
     refrescarVistaLocal_();
   }catch(e){
     await cargarDatos();
@@ -1361,6 +1362,7 @@ async function guardarClienteFirestore_(nombreNuevoIn, repartoIn, nombreOriginal
         c['Fecha Último Movimiento'] = datosPrevios['Fecha Último Movimiento'] || '';
         c['Saldo Acumulado'] = datosPrevios['Saldo Acumulado'] || 0;
         movimientos.forEach(m => { if(m['Cliente'] === nombreOriginal) m['Cliente'] = nombreNuevo; });
+        movimientosCambiaron_();
         clientes.sort((a, b) => a._id < b._id ? -1 : (a._id > b._id ? 1 : 0));
       };
     }
@@ -1403,6 +1405,10 @@ async function eliminarClienteFirestore_(nombreIn){
 /* =============================================================== */
 
 let movimientos = [];
+// Caché del DOM ya armado de la pestaña Movimientos: al volver a la pestaña se reutiliza
+// en vez de reconstruir miles de filas. Se descarta cada vez que cambian los movimientos.
+let movDomCache = null;
+function movimientosCambiaron_(){ movDomCache = null; }
 let clientes = [];
 let revisiones = [];
 let currentTab = 'clientes';
@@ -1460,12 +1466,13 @@ function formatMoneda(n){
   const redondeado = Math.round((num + Number.EPSILON) * 100) / 100;
   const abs = Math.abs(redondeado);
   const esEntero = abs % 1 === 0;
-  const str = '$' + abs.toLocaleString('es-AR', {
-    minimumFractionDigits: esEntero ? 0 : 2,
-    maximumFractionDigits: 2
-  });
+  const str = '$' + (esEntero ? FMT_MONEDA_ENTERO_ : FMT_MONEDA_DECIMAL_).format(abs);
   return redondeado < 0 ? `-${str}` : str;
 }
+// Se crean una sola vez: abs.toLocaleString('es-AR', {...}) arma un formateador nuevo
+// en cada llamada y, con miles de filas, hacía lenta la carga de las pestañas.
+const FMT_MONEDA_ENTERO_ = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const FMT_MONEDA_DECIMAL_ = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Trae todo de Firestore de nuevo y vuelve a renderizar. Se usa al iniciar la app,
 // con el botón de sincronizar y como respaldo si la actualización local no cuadra.
@@ -1484,6 +1491,7 @@ async function cargarDatos(){
       db.collection('revisiones').orderBy('Orden', 'asc').get()
     ]);
     movimientos = movSnap.docs.map(d => Object.assign({}, d.data(), { ID: d.id }));
+    movimientosCambiaron_();
     clientes = cliSnap.docs.map(d => Object.assign({}, d.data(), { _id: d.id }));
     revisiones = revSnap.docs.map(d => Object.assign({}, d.data(), { ID: d.id }));
     actualizarListaClientes();
@@ -1680,6 +1688,15 @@ function renderClientes(filtro){
 
 /* ============== Pestaña Movimientos ============== */
 function renderMovimientos(filtro){
+  // Si ya se armó esta misma vista (mismos datos y mismos filtros), se reutiliza.
+  const firmaMov = [filtro, repartoRapido, clienteExacto || ''].join('\u0001');
+  if(movDomCache && movDomCache.firma === firmaMov){
+    mainEl.innerHTML = '';
+    movDomCache.nodes.forEach(n => mainEl.appendChild(n));
+    actualizarSeleccionUI();
+    return;
+  }
+  movDomCache = null;
   // Ya vienen ordenados por "Orden" desde cargarDatos() (orden de carga,
   // el más viejo primero); acá no hay que volver a ordenar.
   const ordenados = movimientos;
@@ -1751,6 +1768,7 @@ function renderMovimientos(filtro){
     });
   });
   actualizarSeleccionUI();
+  movDomCache = { firma: firmaMov, nodes: Array.from(mainEl.childNodes) };
 }
 
 /* ============== Pestaña Revisión ============== */
