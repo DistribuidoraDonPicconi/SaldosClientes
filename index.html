@@ -1072,10 +1072,12 @@ function ordenComparable_(valor){
 // cada vez que se guarda o elimina un movimiento.
 async function recalcularClientes_(nombres){
   const nombresUnicos = [...new Set((nombres || []).map(n => String(n || '').trim()).filter(Boolean))];
-  if(!nombresUnicos.length) return;
+  if(!nombresUnicos.length) return [];
 
   const batch = db.batch();
   let hayEscrituras = false;
+  // Lo recalculado de cada cliente, para actualizar la pantalla sin volver a leer todo Firestore.
+  const resultados = [];
 
   for(const nombre of nombresUnicos){
     const snap = await db.collection('movimientos').where('Cliente', '==', nombre).get();
@@ -1092,6 +1094,7 @@ async function recalcularClientes_(nombres){
 
     let saldoAnterior = 0;
     let ultimaFecha = '';
+    const filasNuevas = [];
     filas.forEach(f => {
       const importe = parseFloat(f.datos['Importe']) || 0;
       const entrego = parseFloat(f.datos['Entregó']) || 0;
@@ -1106,9 +1109,16 @@ async function recalcularClientes_(nombres){
         });
         hayEscrituras = true;
       }
+      filasNuevas.push({
+        id: f.ref.id,
+        datos: Object.assign({}, f.datos, {
+          'Saldo Anterior': saldoAnterior, 'Saldo': saldo, 'Saldo Acumulado': saldoAcumulado
+        })
+      });
       saldoAnterior = saldoAcumulado;
       ultimaFecha = f.datos['Fecha'] || '';
     });
+    resultados.push({ nombre, filas: filasNuevas, ultimaFecha, saldo: saldoAnterior });
 
     batch.set(db.collection('clientes').doc(slugCliente_(nombre)), {
       'Fecha Último Movimiento': ultimaFecha,
@@ -1118,6 +1128,45 @@ async function recalcularClientes_(nombres){
   }
 
   if(hayEscrituras) await batch.commit();
+  return resultados;
+}
+
+// ---- Actualización local de la pantalla (sin releer todo Firestore) ----
+// Después de guardar / editar / eliminar se actualiza solo lo que cambió. Si algo no
+// cuadra (datos viejos sin "Orden" de tipo fecha, cliente no encontrado, etc.), se
+// cae a la sincronización completa de siempre (cargarDatos).
+function ordenValido_(x){
+  return !!(x && x['Orden'] && typeof x['Orden'].toMillis === 'function');
+}
+function refrescarVistaLocal_(){
+  actualizarListaClientes();
+  if(currentTab === 'movimientos') irAlFondoMovimientos = true;
+  render();
+}
+async function aplicarRecalculoLocal_(resultados){
+  try{
+    if(!movimientos.every(ordenValido_)) throw new Error('Orden no estándar');
+    const nuevos = [];
+    resultados.forEach(r => r.filas.forEach(f => nuevos.push(Object.assign({}, f.datos, { ID: f.id }))));
+    if(!nuevos.every(ordenValido_)) throw new Error('Orden no estándar');
+    const fichas = resultados.map(r => {
+      const c = clientes.find(x => x._id === slugCliente_(r.nombre));
+      if(!c) throw new Error('Cliente no encontrado en pantalla');
+      return { c, r };
+    });
+    const nombres = new Set(resultados.map(r => r.nombre));
+    fichas.forEach(({ c, r }) => {
+      c['Fecha Último Movimiento'] = r.ultimaFecha;
+      c['Saldo Acumulado'] = r.saldo;
+    });
+    movimientos = movimientos
+      .filter(m => !nombres.has(m['Cliente']))
+      .concat(nuevos)
+      .sort((a, b) => ordenComparable_(a['Orden']) - ordenComparable_(b['Orden']));
+    refrescarVistaLocal_();
+  }catch(e){
+    await cargarDatos();
+  }
 }
 
 // ============== Movimientos: guardar / eliminar ==============
@@ -1184,8 +1233,8 @@ async function guardarMovimientoFirestore_(payload){
 
   const aRecalcular = [cliente];
   if(clienteAnterior && clienteAnterior !== cliente) aRecalcular.push(clienteAnterior);
-  await recalcularClientes_(aRecalcular);
-  await cargarDatos();
+  const resultados = await recalcularClientes_(aRecalcular);
+  await aplicarRecalculoLocal_(resultados);
 }
 
 async function eliminarMovimientoFirestore_(id){
@@ -1195,8 +1244,8 @@ async function eliminarMovimientoFirestore_(id){
   if(!snap.exists) throw new Error('No se encontró el movimiento a eliminar');
   const cliente = String(snap.data()['Cliente'] || '').trim();
   await ref.delete();
-  await recalcularClientes_([cliente]);
-  await cargarDatos();
+  const resultados = await recalcularClientes_([cliente]);
+  await aplicarRecalculoLocal_(resultados);
 }
 /* =============================================================== */
 
@@ -1210,6 +1259,7 @@ async function guardarRevisionFirestore_(payload){
   if(!fechaRevision) throw new Error('Falta la fecha de revisión');
   if(!reparto) throw new Error('Falta el reparto');
 
+  let refGuardada;
   if(payload.id){
     if(miRol !== 'admin') throw new Error('Tu usuario no tiene permiso para editar una revisión. Solo un administrador puede hacerlo.');
     const ref = db.collection('revisiones').doc(String(payload.id));
@@ -1221,8 +1271,10 @@ async function guardarRevisionFirestore_(payload){
       // 'Usuario' y 'Orden' NO se tocan, igual que en Movimientos: se
       // conserva quién la cargó originalmente y su posición en la lista.
     });
+    refGuardada = ref;
   }else{
     const ref = db.collection('revisiones').doc();
+    refGuardada = ref;
     await ref.set({
       'ID': ref.id, 'Fecha Revisión': fechaRevision, 'Fecha Reparto': fechaReparto,
       'Reparto': reparto, 'Motivo': motivo,
@@ -1231,7 +1283,18 @@ async function guardarRevisionFirestore_(payload){
     });
   }
 
-  await cargarDatos();
+  // Se relee solo esta revisión (para tener su "Orden" ya resuelto) y se actualiza la pantalla.
+  try{
+    const snapNueva = await refGuardada.get();
+    const obj = Object.assign({}, snapNueva.data(), { ID: snapNueva.id });
+    if(!ordenValido_(obj) || !revisiones.every(ordenValido_)) throw new Error('Orden no estándar');
+    const i = revisiones.findIndex(r => String(r['ID']) === snapNueva.id);
+    if(i >= 0) revisiones[i] = obj; else revisiones.push(obj);
+    revisiones.sort((a, b) => ordenComparable_(a['Orden']) - ordenComparable_(b['Orden']));
+    refrescarVistaLocal_();
+  }catch(e){
+    await cargarDatos();
+  }
 }
 
 async function eliminarRevisionFirestore_(id){
@@ -1240,7 +1303,8 @@ async function eliminarRevisionFirestore_(id){
   const snap = await ref.get();
   if(!snap.exists) throw new Error('No se encontró la revisión a eliminar');
   await ref.delete();
-  await cargarDatos();
+  revisiones = revisiones.filter(r => String(r['ID']) !== String(id));
+  refrescarVistaLocal_();
 }
 /* =============================================================== */
 
@@ -1256,6 +1320,7 @@ async function guardarClienteFirestore_(nombreNuevoIn, repartoIn, nombreOriginal
 
   const slugNuevo = slugCliente_(nombreNuevo);
   const refNuevo = db.collection('clientes').doc(slugNuevo);
+  let aplicarLocal = null; // cambio equivalente sobre los datos que ya están en pantalla
 
   if(nombreOriginal){
     const slugOriginal = slugCliente_(nombreOriginal);
@@ -1265,6 +1330,11 @@ async function guardarClienteFirestore_(nombreNuevoIn, repartoIn, nombreOriginal
 
     if(slugOriginal === slugNuevo){
       await refOriginal.update({ 'Cliente': nombreNuevo, 'Reparto': reparto });
+      aplicarLocal = () => {
+        const c = clientes.find(x => x._id === slugOriginal);
+        if(!c) throw new Error('Cliente no encontrado en pantalla');
+        c['Cliente'] = nombreNuevo; c['Reparto'] = reparto;
+      };
     }else{
       const yaExiste = await refNuevo.get();
       if(yaExiste.exists) throw new Error('Ya existe otro cliente con ese nombre');
@@ -1284,6 +1354,15 @@ async function guardarClienteFirestore_(nombreNuevoIn, repartoIn, nombreOriginal
         snapMov.forEach(d => batch.update(d.ref, { 'Cliente': nombreNuevo }));
         await batch.commit();
       }
+      aplicarLocal = () => {
+        const c = clientes.find(x => x._id === slugOriginal);
+        if(!c) throw new Error('Cliente no encontrado en pantalla');
+        c['_id'] = slugNuevo; c['Cliente'] = nombreNuevo; c['Reparto'] = reparto;
+        c['Fecha Último Movimiento'] = datosPrevios['Fecha Último Movimiento'] || '';
+        c['Saldo Acumulado'] = datosPrevios['Saldo Acumulado'] || 0;
+        movimientos.forEach(m => { if(m['Cliente'] === nombreOriginal) m['Cliente'] = nombreNuevo; });
+        clientes.sort((a, b) => a._id < b._id ? -1 : (a._id > b._id ? 1 : 0));
+      };
     }
   }else{
     const yaExiste = await refNuevo.get();
@@ -1292,9 +1371,19 @@ async function guardarClienteFirestore_(nombreNuevoIn, repartoIn, nombreOriginal
       'Cliente': nombreNuevo, 'Reparto': reparto,
       'Fecha Último Movimiento': '', 'Saldo Acumulado': 0
     });
+    aplicarLocal = () => {
+      clientes.push({ 'Cliente': nombreNuevo, 'Reparto': reparto, 'Fecha Último Movimiento': '', 'Saldo Acumulado': 0, _id: slugNuevo });
+      clientes.sort((a, b) => a._id < b._id ? -1 : (a._id > b._id ? 1 : 0));
+    };
   }
 
-  await cargarDatos();
+  try{
+    if(!aplicarLocal) throw new Error('Sin cambio local');
+    aplicarLocal();
+    refrescarVistaLocal_();
+  }catch(e){
+    await cargarDatos();
+  }
 }
 
 async function eliminarClienteFirestore_(nombreIn){
@@ -1306,8 +1395,10 @@ async function eliminarClienteFirestore_(nombreIn){
   if(!snapMov.empty){
     throw new Error('No se puede eliminar: el cliente tiene movimientos cargados. Eliminá primero sus movimientos.');
   }
-  await db.collection('clientes').doc(slugCliente_(nombre)).delete();
-  await cargarDatos();
+  const slug = slugCliente_(nombre);
+  await db.collection('clientes').doc(slug).delete();
+  clientes = clientes.filter(c => c._id !== slug);
+  refrescarVistaLocal_();
 }
 /* =============================================================== */
 
@@ -1376,10 +1467,10 @@ function formatMoneda(n){
   return redondeado < 0 ? `-${str}` : str;
 }
 
-// Trae todo de Firestore de nuevo y vuelve a renderizar. Cada acción
-// (guardar, eliminar, etc.) simplemente llama esto al final: siempre queda consistente con
-// lo que hay en la base, al costo de un par de lecturas extra (gratis
-// hasta un volumen alto en el plan Spark).
+// Trae todo de Firestore de nuevo y vuelve a renderizar. Se usa al iniciar la app,
+// con el botón de sincronizar y como respaldo si la actualización local no cuadra.
+// Guardar / editar / eliminar ya NO la llaman: actualizan solo lo que cambió (para
+// no gastar lecturas, ya que leer todo cuenta un documento por cada fila).
 async function cargarDatos(){
   btnRefresh.classList.add('spinning');
   try{
@@ -1848,10 +1939,9 @@ function setTab(tab){
   document.getElementById('tab-revision').classList.toggle('active', tab === 'revision');
   deseleccionarFila();
   render();
-  // Solo sincronizamos automático al entrar a Clientes, como si se apretara
-  // el botón Actualizar. En Movimientos se usa el dato ya cargado
-  // (hay que tocar el botón de sincronizar a mano si hace falta refrescar).
-  if(tab === 'clientes') cargarDatos();
+  // Al cambiar de pestaña NO se vuelve a leer Firestore (para no gastar lecturas):
+  // se usa el dato ya cargado. Solo se sincroniza al iniciar la app, al tocar el
+  // botón de sincronizar y después de guardar, editar o eliminar algo.
 }
 
 document.getElementById('tab-clientes').addEventListener('click', () => setTab('clientes'));
