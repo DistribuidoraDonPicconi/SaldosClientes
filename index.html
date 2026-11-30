@@ -681,7 +681,7 @@
 </div>
 
 <div id="fab-acciones" class="fab-acciones hidden">
-  <button id="fab-ver" class="fab-accion ver" aria-label="Ver movimientos del cliente">
+  <button id="fab-ver" class="fab-accion ver" aria-label="Ver movimientos del cliente" title="Ver movimientos del cliente">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
   </button>
   <button id="fab-copiar" class="fab-accion copiar" aria-label="Copiar movimiento">
@@ -695,11 +695,11 @@
   </button>
 </div>
 
-<button id="fab-nuevo" class="fab hidden" aria-label="Nuevo movimiento">
+<button id="fab-nuevo" class="fab hidden" aria-label="Nuevo movimiento" title="Nuevo movimiento">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
 </button>
 
-<button id="fab-saldo" class="fab-saldo hidden" aria-label="Nuevo movimiento de saldo" title="Nuevo movimiento de saldo">
+<button id="fab-saldo" class="fab-saldo hidden" aria-label="Cargar nuevo saldo" title="Cargar nuevo saldo">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M14.8 9.2c-.4-.9-1.4-1.4-2.8-1.4-1.6 0-2.7.8-2.7 2 0 3 5.6 1.4 5.6 4.2 0 1.2-1.2 2.1-2.9 2.1-1.5 0-2.6-.6-3-1.6"/><line x1="12" y1="6.5" x2="12" y2="7.8"/><line x1="12" y1="16.2" x2="12" y2="17.5"/></svg>
 </button>
 
@@ -2417,7 +2417,7 @@ function actualizarIconosFabAcciones(){
   // En Clientes el botón de cargar saldo va primero (arriba de todo), antes de "Ver movimientos".
   fabCopiar.style.order = currentTab === 'clientes' ? '-1' : '';
   if(currentTab === 'clientes'){
-    fabCopiar.setAttribute('aria-label', 'Duplicar: cargar saldo a este cliente');
+    fabCopiar.setAttribute('aria-label', 'Cargar nuevo saldo a este cliente');
     fabEditar.setAttribute('aria-label', 'Editar cliente');
     fabEliminar.setAttribute('aria-label', 'Eliminar cliente');
   }else if(currentTab === 'movimientos'){
@@ -2429,6 +2429,8 @@ function actualizarIconosFabAcciones(){
     fabEditar.setAttribute('aria-label', 'Editar revisión');
     fabEliminar.setAttribute('aria-label', 'Eliminar revisión');
   }
+  // Tooltips (al pasar el mouse) iguales al nombre accesible de cada botón.
+  [fabCopiar, fabEditar, fabEliminar].forEach(b => { b.title = b.getAttribute('aria-label'); });
 }
 
 // Un colaborador puede agregar, pero no editar ni eliminar (ni
@@ -2443,6 +2445,10 @@ function aplicarPermisosUI(){
   fabEditar.classList.toggle('hidden', miRol !== 'admin');
   fabEliminar.classList.toggle('hidden', miRol !== 'admin');
   fabNuevo.classList.toggle('hidden', esVisitante);
+  // Tooltip del botón (+) según la pestaña.
+  const txtNuevo = currentTab === 'clientes' ? 'Nuevo cliente' : (currentTab === 'revision' ? 'Nueva revisión' : 'Nuevo movimiento');
+  fabNuevo.title = txtNuevo;
+  fabNuevo.setAttribute('aria-label', txtNuevo);
   if(esVisitante) fabAcciones.classList.add('hidden');
   actualizarFabSaldo();
 }
