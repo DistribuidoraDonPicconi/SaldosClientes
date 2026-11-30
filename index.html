@@ -803,7 +803,7 @@
       <input type="hidden" id="nc-nombre-original">
 
       <label>Nombre</label>
-      <input type="text" id="nc-nombre" enterkeyhint="done" maxlength="30" placeholder="Ej: Fernanda" autocomplete="off">
+      <input type="text" id="nc-nombre" enterkeyhint="done" maxlength="30" placeholder="Ej: Fernanda" autocomplete="off" autocapitalize="sentences">
 
       <label>Reparto</label>
       <div class="nm-reparto-grid" id="nc-reparto-grid"></div>
@@ -2497,6 +2497,21 @@ const nmReparto = document.getElementById('nm-reparto');
 const nmEditId = document.getElementById('nm-edit-id');
 const nuevoTitulo = document.getElementById('nuevo-titulo');
 const nmCliente = document.getElementById('nm-cliente');
+
+// Si la primera letra (sin contar espacios) queda en minúscula, pasa a mayúscula al instante
+// y el cursor no se mueve.
+function forzarMayusInicial_(el){
+  const v = el.value;
+  const i = v.search(/\S/);
+  if(i < 0) return;
+  const c = v.charAt(i);
+  const mayus = c.toLocaleUpperCase('es');
+  if(c === mayus) return;
+  const ini = el.selectionStart, fin = el.selectionEnd;
+  el.value = v.slice(0, i) + mayus + v.slice(i + 1);
+  try{ el.setSelectionRange(ini, fin); }catch(e){}
+}
+nmCliente.addEventListener('input', () => forzarMayusInicial_(nmCliente));
 const nmFecha = document.getElementById('nm-fecha');
 const nmImporte = document.getElementById('nm-importe');
 const nmEntrego = document.getElementById('nm-entrego');
@@ -3107,6 +3122,7 @@ function capitalizarNombre_(txt){
   return t ? t.charAt(0).toLocaleUpperCase('es') + t.slice(1) : t;
 }
 ncNombre.addEventListener('blur', () => { ncNombre.value = capitalizarNombre_(ncNombre.value); });
+ncNombre.addEventListener('input', () => forzarMayusInicial_(ncNombre));
 
 ncGuardar.addEventListener('click', async () => {
   ncError.textContent = '';
