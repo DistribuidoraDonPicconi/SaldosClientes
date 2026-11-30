@@ -3308,6 +3308,26 @@ if('serviceWorker' in navigator){
     }
   });
 })();
+
+// Atajos de teclado: S = nuevo en la pestaña actual (Clientes: movimiento de saldo,
+// Movimientos: movimiento, Revisión: revisión). N = nuevo cliente (solo en Clientes).
+// Solo andan si no estás escribiendo en un campo, no hay ninguna ventana abierta,
+// no hay login pendiente y tu rol no es visitante.
+document.addEventListener('keydown', e => {
+  if(e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = String(e.key || '').toLowerCase();
+  if(k !== 'n' && k !== 's') return;
+  if(!miRol || miRol === 'visitante') return;
+  if(k === 'n' && currentTab !== 'clientes') return;
+  if(!loginScreen.classList.contains('hidden')) return;
+  const a = document.activeElement;
+  if(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+  if(document.querySelector('[id$="-modal"]:not(.hidden)')) return;
+  e.preventDefault();
+  if(k === 'n'){ abrirNuevoClienteModal(); ncNombre.focus(); }
+  else if(currentTab === 'revision'){ abrirNuevaRevisionModal(); }
+  else { abrirNuevoModal(); nmCliente.focus(); }
+});
 </script>
 </body>
 </html>
