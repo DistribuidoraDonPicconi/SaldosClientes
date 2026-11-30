@@ -2199,13 +2199,14 @@ function armarTextoSaldos_(lista){
 
   const partes = [{ etiqueta: 'Resumen', texto: lineas.join('\n') }];
 
-  // Un mensaje por cada reparto, solo con el título del reparto y su detalle.
+  // Un mensaje por cada reparto: fecha de corte, título del reparto y su detalle.
   categorias.forEach(cat => {
     const items = grupos[cat].slice().sort((a, b) =>
       fechaComparable_(a.fecha) - fechaComparable_(b.fecha) || a.nombre.localeCompare(b.nombre, 'es'));
     const subtotal = redondear(items.reduce((acc, c) => acc + c.saldo, 0));
 
     const l = [];
+    l.push(`Saldos hasta el ${fechaCorteSaldos_()}`);
     l.push(`━━━━━━━━━━━━━━`);
     l.push(`*${cat.toUpperCase()}* (${items.length})`);
     l.push(`*${formatMoneda(subtotal)}*`);
