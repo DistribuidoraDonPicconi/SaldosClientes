@@ -2147,6 +2147,19 @@ btnCompartirWhatsapp.addEventListener('click', async () => {
 // Arma el texto para WhatsApp: encabezado en negrita, y por cada Reparto
 // un título en negrita con su subtotal + un bloque de monoespaciado
 // (```) con nombres y saldos alineados en columnas.
+// Fecha de corte de "Saldos hasta el ...": la fecha de último movimiento más reciente de los
+// clientes del Reparto 3, más un día. Vale para todos los repartos. Si el Reparto 3 no tiene
+// ninguna fecha, se usa la de hoy.
+function fechaCorteSaldos_(){
+  const tiempos = clientes
+    .filter(c => String(c['Reparto'] || '').trim() === 'Reparto 3')
+    .map(c => fechaComparable_(c['Fecha Último Movimiento']))
+    .filter(t => Number.isFinite(t));
+  const corte = tiempos.length ? new Date(Math.max(...tiempos)) : new Date();
+  if(tiempos.length) corte.setDate(corte.getDate() + 1);
+  return formatFecha(fechaLocalInput(corte));
+}
+
 function armarTextoSaldos_(lista){
   const redondear = n => Math.round((n + Number.EPSILON) * 100) / 100;
   const total = redondear(lista.reduce((acc, c) => acc + c.saldo, 0));
@@ -2161,7 +2174,7 @@ function armarTextoSaldos_(lista){
   const lineas = [];
   lineas.push('*SALDOS DE CLIENTES*');
   lineas.push('Distribuidora Don Picconi');
-  lineas.push(new Date().toLocaleDateString('es-AR'));
+  lineas.push(`Saldos hasta el ${fechaCorteSaldos_()}`);
   // Resumen: Granja por un lado, los Repartos por otro, y el total general al final.
   const resumenGrupo = (titulo, cats) => {
     const activas = cats.filter(cat => grupos[cat] && grupos[cat].length);
