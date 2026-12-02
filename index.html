@@ -218,7 +218,7 @@
     border:1.5px solid var(--azul); border-radius:14px; overflow:hidden;
     background:#fff; box-shadow:0 1px 3px rgba(22,48,92,0.08);
   }
-  .mov-scroll{ overflow:auto; -webkit-overflow-scrolling:touch; }
+  .mov-scroll{ overflow:auto; -webkit-overflow-scrolling:touch; overflow-anchor:none; }
   table.mov{ border-collapse:separate; border-spacing:0; width:100%; min-width:1420px; }
   table.mov th{
     position:sticky; top:0; background:#fff; z-index:1;
@@ -246,7 +246,7 @@
   table.mov td.num.sal.neg{ color:#d9534f; }
   table.mov td.num.sal.pos{ color:#3a9d63; }
   table.mov td.num.zero{ color:#c3cad9; font-weight:500; }
-  table.mov tbody tr:nth-child(even){ background:#fafbfd; }
+  table.mov tbody tr.alt{ background:#fafbfd; }
   table.mov tbody tr.mov-row{ cursor:pointer; }
   table.mov tbody tr.mov-row:active{ background:var(--azul-suave); }
   table.mov tbody tr.mov-row.selected td{ background:var(--azul-suave); }
@@ -1687,6 +1687,78 @@ function renderClientes(filtro){
 }
 
 /* ============== Pestaña Movimientos ============== */
+// Para no armar miles de filas de golpe, se dibuja solo una "ventana" de la lista
+// (por defecto las últimas, que es donde queda la vista) y se van sumando más filas
+// al acercarse al borde de arriba o de abajo.
+const MOV_VENTANA_ = 120; // filas que se arman al entrar
+const MOV_LOTE_ = 150;    // filas que se suman cada vez (par: así no cambia el rayado)
+let movVista = null;      // { lista, desde, hasta } de lo que está armado en pantalla
+
+function movFilaHTML_(mov, i){
+  const importe = parseFloat(mov['Importe']);
+  const entrego = parseFloat(mov['Entregó']);
+  const saldoAnterior = parseFloat(mov['Saldo Anterior']);
+  const saldo = parseFloat(mov['Saldo']);
+  const saldoAcum = parseFloat(mov['Saldo Acumulado']);
+
+  const celdaImporte = !importe ? `<td class="num zero">-</td>` : `<td class="num imp">${formatMoneda(importe)}</td>`;
+  const celdaEntrego = !entrego ? `<td class="num zero">-</td>` : `<td class="num pos">${formatMoneda(entrego)}</td>`;
+  const clsSaldoAnterior = saldoAnterior > 0 ? 'neg' : (saldoAnterior < 0 ? 'pos' : 'zero');
+  const clsSaldo = saldo > 0 ? 'neg' : (saldo < 0 ? 'pos' : 'zero');
+  const clsSaldoAcum = saldoAcum > 0 ? 'neg' : (saldoAcum < 0 ? 'pos' : 'zero');
+
+  // "alt" marca las filas impares según su posición en la lista completa (y no en lo
+  // que hay armado), así el rayado no cambia al sumar filas arriba.
+  return `<tr class="mov-row${i % 2 ? ' alt' : ''}" data-id="${escHTML_(mov['ID'] || '')}">
+        <td class="fecha">${formatFecha(mov['Fecha'])}</td>
+        <td class="cliente">${escHTML_(mov['Cliente'] || '-')}</td>
+        <td>${escHTML_(mov['Reparto'] || '-')}</td>
+        <td class="num ${clsSaldoAnterior}">${formatMoneda(saldoAnterior)}</td>
+        ${celdaImporte}
+        ${celdaEntrego}
+        <td class="num sal ${clsSaldo}">${formatMoneda(saldo)}</td>
+        <td class="num ${clsSaldoAcum}">${formatMoneda(saldoAcum)}</td>
+        <td class="notas">${escHTML_(mov['Notas'] || '-')}</td>
+        <td class="usuario">${escHTML_(mov['Usuario'] || '-')}</td>
+      </tr>`;
+}
+
+function movFilasHTML_(lista, desde, hasta){
+  let out = '';
+  for(let i = desde; i < hasta; i++) out += movFilaHTML_(lista[i], i);
+  return out;
+}
+
+// Suma un lote de filas arriba ('arriba') o abajo ('abajo') de lo que ya está armado.
+function movCargarMas_(dir){
+  const v = movVista;
+  const scroll = document.getElementById('mov-scroll');
+  const tbody = scroll && scroll.querySelector('tbody');
+  if(!v || !tbody) return;
+  if(dir === 'arriba' && v.desde > 0){
+    const nuevoDesde = Math.max(0, v.desde - MOV_LOTE_);
+    const alturaAntes = scroll.scrollHeight;
+    const topAntes = scroll.scrollTop;
+    tbody.insertAdjacentHTML('afterbegin', movFilasHTML_(v.lista, nuevoDesde, v.desde));
+    v.desde = nuevoDesde;
+    // Lo nuevo entra por arriba: se corre el scroll lo mismo que creció la tabla
+    // para que lo que se estaba mirando no se mueva.
+    scroll.scrollTop = topAntes + (scroll.scrollHeight - alturaAntes);
+  }else if(dir === 'abajo' && v.hasta < v.lista.length){
+    const nuevoHasta = Math.min(v.lista.length, v.hasta + MOV_LOTE_);
+    tbody.insertAdjacentHTML('beforeend', movFilasHTML_(v.lista, v.hasta, nuevoHasta));
+    v.hasta = nuevoHasta;
+  }
+  actualizarSeleccionUI();
+}
+
+function movAlScrollear_(e){
+  const el = e.currentTarget;
+  if(!movVista) return;
+  if(movVista.desde > 0 && el.scrollTop < 900) movCargarMas_('arriba');
+  else if(movVista.hasta < movVista.lista.length && el.scrollHeight - el.scrollTop - el.clientHeight < 900) movCargarMas_('abajo');
+}
+
 function renderMovimientos(filtro){
   // Si ya se armó esta misma vista (mismos datos y mismos filtros), se reutiliza.
   const firmaMov = [filtro, repartoRapido, clienteExacto || ''].join('\u0001');
@@ -1699,49 +1771,41 @@ function renderMovimientos(filtro){
   movDomCache = null;
   // Ya vienen ordenados por "Orden" desde cargarDatos() (orden de carga,
   // el más viejo primero); acá no hay que volver a ordenar.
-  const ordenados = movimientos;
+  const lista = movimientos.filter(mov => {
+    if(repartoRapido && mov['Reparto'] !== repartoRapido) return false;
+    if(!filtro) return true;
+    if(clienteExacto && filtro.trim().toLowerCase() === clienteExacto.toLowerCase()){
+      return String(mov['Cliente'] || '').trim().toLowerCase() === clienteExacto.toLowerCase();
+    }
+    const texto = `${mov['Cliente']||''} ${mov['Reparto']||''}`.toLowerCase();
+    return texto.includes(filtro.toLowerCase());
+  });
 
-  const filas = ordenados
-    .filter(mov => {
-      if(repartoRapido && mov['Reparto'] !== repartoRapido) return false;
-      if(!filtro) return true;
-      if(clienteExacto && filtro.trim().toLowerCase() === clienteExacto.toLowerCase()){
-        return String(mov['Cliente'] || '').trim().toLowerCase() === clienteExacto.toLowerCase();
-      }
-      const texto = `${mov['Cliente']||''} ${mov['Reparto']||''}`.toLowerCase();
-      return texto.includes(filtro.toLowerCase());
-    })
-    .map(mov => {
-      const importe = parseFloat(mov['Importe']);
-      const entrego = parseFloat(mov['Entregó']);
-      const saldoAnterior = parseFloat(mov['Saldo Anterior']);
-      const saldo = parseFloat(mov['Saldo']);
-      const saldoAcum = parseFloat(mov['Saldo Acumulado']);
-
-      const celdaImporte = !importe ? `<td class="num zero">-</td>` : `<td class="num imp">${formatMoneda(importe)}</td>`;
-      const celdaEntrego = !entrego ? `<td class="num zero">-</td>` : `<td class="num pos">${formatMoneda(entrego)}</td>`;
-      const clsSaldoAnterior = saldoAnterior > 0 ? 'neg' : (saldoAnterior < 0 ? 'pos' : 'zero');
-      const clsSaldo = saldo > 0 ? 'neg' : (saldo < 0 ? 'pos' : 'zero');
-      const clsSaldoAcum = saldoAcum > 0 ? 'neg' : (saldoAcum < 0 ? 'pos' : 'zero');
-
-      return `<tr class="mov-row" data-id="${escHTML_(mov['ID'] || '')}">
-        <td class="fecha">${formatFecha(mov['Fecha'])}</td>
-        <td class="cliente">${escHTML_(mov['Cliente'] || '-')}</td>
-        <td>${escHTML_(mov['Reparto'] || '-')}</td>
-        <td class="num ${clsSaldoAnterior}">${formatMoneda(saldoAnterior)}</td>
-        ${celdaImporte}
-        ${celdaEntrego}
-        <td class="num sal ${clsSaldo}">${formatMoneda(saldo)}</td>
-        <td class="num ${clsSaldoAcum}">${formatMoneda(saldoAcum)}</td>
-        <td class="notas">${escHTML_(mov['Notas'] || '-')}</td>
-        <td class="usuario">${escHTML_(mov['Usuario'] || '-')}</td>
-      </tr>`;
-    }).join('');
-
-  if(!filas){
+  if(!lista.length){
+    movVista = null;
     mainEl.innerHTML = `<div class="state-msg">Sin movimientos que coincidan.</div>`;
     return;
   }
+
+  // Al escribir en el buscador la vista arranca desde arriba (los más viejos); en
+  // cualquier otro caso queda abajo del todo (los últimos cargados).
+  const desdeArriba = !irAlFondoMovimientos && scrollState.movimientos.top === 0;
+  let desde, hasta;
+  if(desdeArriba){
+    desde = 0;
+    hasta = Math.min(lista.length, MOV_VENTANA_);
+  }else{
+    irAlFondoMovimientos = true;
+    hasta = lista.length;
+    desde = Math.max(0, hasta - MOV_VENTANA_);
+  }
+  // Si hay una fila seleccionada, se asegura que quede dentro de lo armado.
+  if(filaSeleccionadaId){
+    const idx = lista.findIndex(m => String(m['ID'] || '') === String(filaSeleccionadaId));
+    if(idx >= 0 && idx < desde) desde = idx - (idx % 2);
+    else if(idx >= hasta) hasta = idx + 1;
+  }
+  movVista = { lista, desde, hasta };
 
   mainEl.innerHTML = `
     <div class="mov-table-wrap">
@@ -1755,17 +1819,20 @@ function renderMovimientos(filtro){
               <th>Saldo</th><th>Saldo Acumulado</th><th>Notas</th><th>Usuario</th>
             </tr>
           </thead>
-          <tbody>${filas}</tbody>
+          <tbody>${movFilasHTML_(lista, desde, hasta)}</tbody>
         </table>
       </div>
     </div>`;
 
-  mainEl.querySelectorAll('tr.mov-row').forEach(tr => {
-    tr.addEventListener('click', () => {
-      const id = tr.dataset.id;
-      filaSeleccionadaId = (filaSeleccionadaId === id) ? null : id;
-      actualizarSeleccionUI();
-    });
+  const scrollEl = document.getElementById('mov-scroll');
+  scrollEl.addEventListener('scroll', movAlScrollear_, { passive: true });
+  // Un solo listener para todas las filas (también las que se suman después).
+  scrollEl.querySelector('tbody').addEventListener('click', (e) => {
+    const tr = e.target.closest('tr.mov-row');
+    if(!tr) return;
+    const id = tr.dataset.id;
+    filaSeleccionadaId = (filaSeleccionadaId === id) ? null : id;
+    actualizarSeleccionUI();
   });
   actualizarSeleccionUI();
   movDomCache = { firma: firmaMov, nodes: Array.from(mainEl.childNodes) };
@@ -2052,6 +2119,11 @@ async function generarImagenTabla(){
     <div style="font-size:14px;font-weight:700;color:#2a5cc9;margin-bottom:16px;">Distribuidora Don Picconi — ${new Date().toLocaleDateString('es-AR')}</div>
   `;
   const clon = wrap.cloneNode(true);
+  if(esMovimientos && movVista){
+    // En pantalla solo hay una parte de las filas armada; la imagen lleva todas.
+    const tb = clon.querySelector('tbody');
+    if(tb) tb.innerHTML = movFilasHTML_(movVista.lista, 0, movVista.lista.length);
+  }
   // La tabla vive dentro de un contenedor con scroll propio (.mov-scroll
   // en Movimientos, .clientes-scroll en Clientes); para la
   // captura no queremos ese recorte, así que mostramos la tabla completa.
