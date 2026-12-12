@@ -601,6 +601,42 @@
     box-shadow:0 2px 6px rgba(42,92,201,0.35);
   }
   .fp-dia:active:not(.vacio), .fp-mes:active{ opacity:0.85; }
+
+  /* ===== Saldos: vista de la pestaña Clientes ===== */
+  .stock-table-wrap:has(table.saldos){ overflow:visible; border:none; background:transparent; box-shadow:none; padding-bottom:130px; }
+  .stock-table-wrap:has(table.saldos) .clientes-scroll{ overflow:visible; }
+  table.clientes.saldos{ min-width:0; border-collapse:separate; border-spacing:0; font-variant-numeric:tabular-nums; }
+  table.clientes.saldos tr{ background:#fff; }
+  table.clientes.saldos td{ border:none; border-bottom:1px solid var(--linea); padding:10px 16px; }
+  table.clientes.saldos td.nombre{ text-align:left; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+  table.clientes.saldos td.saldo{ text-align:right; width:150px; font-size:18px; }
+  table.clientes.saldos td.saldo.pos{ color:#1a1f2b; }
+  table.clientes.saldos td.saldo.neg{ color:var(--verde); }
+  table.clientes.saldos td.fecha{ width:112px; padding:8px 6px; text-align:center; font-size:14px; font-weight:700; color:#1a1f2b; }
+  table.saldos tr.cliente-row.vieja td:first-child{ border-left-color:var(--rojo); }
+  table.clientes.saldos tr.cliente-row.selected td{ background:#dfe9fb; }
+  table.clientes.saldos tr.total-row td{ position:sticky; top:-8px; z-index:2; background:var(--azul-osc); color:#fff; padding:16px; border:none; }
+  table.clientes.saldos tr.total-row td.nombre{ color:#fff; font-size:15px; border-radius:14px 0 0 14px; }
+  table.clientes.saldos tr.total-row td.saldo{ color:#fff; font-size:25px; width:190px; border-radius:0 14px 14px 0; }
+  table.clientes.saldos tbody.seccion-sep td{ height:14px; padding:0; border:none; }
+  table.clientes.saldos tr.seccion-row td{ background:var(--fondo); color:var(--azul-osc); padding:4px 16px 10px; border:none; }
+  table.clientes.saldos tr.seccion-row td.nombre{ color:var(--azul-osc); }
+  table.clientes.saldos tr.seccion-row td.saldo{ color:var(--azul-osc); text-align:right; }
+  table.clientes.saldos tbody.grupo-body tr.categoria-row td{ background:#e4ecf9; border:none; border-top:10px solid var(--fondo); padding:11px 16px; }
+  table.clientes.saldos tr.categoria-row td.nombre{ border-left:none; font-size:14px; }
+  table.clientes.saldos tr.categoria-row td.saldo{ font-size:16px; color:var(--azul-osc); }
+  @media (min-width:1000px){
+    .fab, .fab-saldo, .fab-acciones{ right:calc(50% - 480px); }
+  }
+  @media (max-width:480px){
+    table.clientes.saldos td{ padding-left:8px; padding-right:8px; }
+    table.clientes.saldos td.nombre{ font-size:14.5px; }
+    table.clientes.saldos td.fecha{ font-size:12.5px; padding-left:2px; padding-right:2px; }
+    table.clientes.saldos td.saldo{ font-size:15.5px; }
+    table.clientes.saldos tr.total-row td.saldo{ font-size:21px; }
+    table.saldos col:first-child{ width:92px !important; }
+    table.saldos col:last-child{ width:112px !important; }
+  }
 </style>
 </head>
 <body>
@@ -1562,7 +1598,7 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
   const totalGeneral = conSaldo.reduce((acc, c) => acc + c.saldo, 0);
   const claseTotal = totalGeneral > 0 ? 'pos' : (totalGeneral < 0 ? 'neg' : 'zero');
   const filaTotal = `<tr class="total-row">
-    <td class="nombre" colspan="3">Total</td>
+    <td class="nombre" colspan="2">Total a cobrar</td>
     <td class="saldo ${claseTotal}">${formatMoneda(totalGeneral)}</td>
   </tr>`;
 
@@ -1582,12 +1618,12 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
     const subtotalSeccion = items.reduce((acc, c) => acc + c.saldo, 0);
     const claseSeccion = subtotalSeccion > 0 ? 'pos' : (subtotalSeccion < 0 ? 'neg' : 'zero');
     const celdaSeccion = seccion === 'con'
-      ? `<td class="nombre" colspan="3"><span class="caret">▾</span>${titulo} <span class="seccion-count">(${items.length})</span></td>
+      ? `<td class="nombre" colspan="2"><span class="caret">▾</span>${titulo} <span class="seccion-count">(${items.length})</span></td>
          <td class="saldo ${claseSeccion}">${formatMoneda(subtotalSeccion)}</td>`
-      : `<td class="nombre" colspan="4"><span class="caret">▾</span>${titulo} <span class="seccion-count">(${items.length})</span></td>`;
+      : `<td class="nombre" colspan="3"><span class="caret">▾</span>${titulo} <span class="seccion-count">(${items.length})</span></td>`;
 
     const secColapsada = seccionColapsada_(seccion) && !hayBusqueda;
-    const cabecera = `<tbody class="seccion-sep"><tr><td colspan="4"></td></tr></tbody>
+    const cabecera = `<tbody class="seccion-sep"><tr><td colspan="3"></td></tr></tbody>
       <tbody class="seccion-body ${seccion}${secColapsada ? ' colapsada' : ''}" data-seccion="${seccion}"><tr class="seccion-row">${celdaSeccion}</tr></tbody>`;
 
     const bloques = categorias.map(cat => {
@@ -1604,17 +1640,17 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
       const filas = ordenados.map(c => {
         const saldoRedondeado = Math.round((c.saldo + Number.EPSILON) * 100) / 100;
         const cls = saldoRedondeado > 0 ? 'pos' : (saldoRedondeado < 0 ? 'neg' : 'zero');
+        const fechaTxt = formatFecha(c.fecha);
         return `<tr class="cliente-row" data-cliente="${escHTML_(c.nombre)}">
-          <td class="fecha">${formatFecha(c.fecha)}</td>
+          <td class="fecha">${fechaTxt}</td>
           <td class="nombre">${escHTML_(c.nombre)}</td>
-          <td class="reparto">${escHTML_(c.reparto || '-')}</td>
           <td class="saldo ${cls}">${formatMoneda(c.saldo)}</td>
         </tr>`;
       }).join('');
 
       return `<tbody class="grupo-body${colapsado ? ' colapsado' : ''}${secColapsada ? ' sec-colapsada' : ''}" data-grupo="${clave.replace(/"/g,'&quot;')}">
         <tr class="categoria-row">
-          <td class="nombre" colspan="3"><span class="caret">▾</span>${cat} <span class="grupo-count">(${ordenados.length})</span></td>
+          <td class="nombre" colspan="2"><span class="caret">▾</span>${cat} <span class="grupo-count">(${ordenados.length})</span></td>
           <td class="saldo ${claseSubtotal}">${formatMoneda(subtotal)}</td>
         </tr>
         ${filas}
@@ -1631,18 +1667,8 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
   mainEl.innerHTML = `
     <div class="stock-table-wrap">
       <div class="clientes-scroll">
-        <table class="clientes">
-          <colgroup>
-            <col style="width:88px"><col><col style="width:96px"><col style="width:140px">
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th class="nombre">Cliente</th>
-              <th>Reparto</th>
-              <th>Saldo</th>
-            </tr>
-          </thead>
+        <table class="clientes saldos">
+          <colgroup><col style="width:112px"><col><col style="width:150px"></colgroup>
           <tbody>${filaTotal}</tbody>
           ${seccionesHtml}
         </table>
