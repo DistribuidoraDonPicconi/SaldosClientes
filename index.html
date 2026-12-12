@@ -615,9 +615,6 @@
   table.clientes.saldos td.fecha{ width:112px; padding:8px 6px; text-align:center; font-size:14px; font-weight:700; color:#1a1f2b; }
   table.saldos tr.cliente-row.vieja td:first-child{ border-left-color:var(--rojo); }
   table.clientes.saldos tr.cliente-row.selected td{ background:#dfe9fb; }
-  table.clientes.saldos tr.total-row td{ position:sticky; top:-8px; z-index:2; background:var(--azul-osc); color:#fff; padding:16px; border:none; }
-  table.clientes.saldos tr.total-row td.nombre{ color:#fff; font-size:15px; border-radius:14px 0 0 14px; }
-  table.clientes.saldos tr.total-row td.saldo{ color:#fff; font-size:25px; width:190px; border-radius:0 14px 14px 0; }
   table.clientes.saldos tbody.seccion-sep td{ height:14px; padding:0; border:none; }
   table.clientes.saldos tr.seccion-row td{ background:var(--fondo); color:var(--azul-osc); padding:4px 16px 10px; border:none; }
   table.clientes.saldos tr.seccion-row td.nombre{ color:var(--azul-osc); }
@@ -633,10 +630,13 @@
     table.clientes.saldos td.nombre{ font-size:14.5px; }
     table.clientes.saldos td.fecha{ font-size:12.5px; padding-left:2px; padding-right:2px; }
     table.clientes.saldos td.saldo{ font-size:15.5px; }
-    table.clientes.saldos tr.total-row td.saldo{ font-size:21px; }
-    table.saldos col:first-child{ width:92px !important; }
-    table.saldos col:last-child{ width:112px !important; }
+    table.saldos col:first-child{ width:84px !important; }
+    table.saldos col:last-child{ width:124px !important; }
   }
+  table.clientes.saldos tr.total-row td{ background:var(--azul-osc); color:#fff; border:none; border-radius:14px; padding:14px; }
+  .total-caja{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; }
+  .total-caja span{ font-size:14px; font-weight:800; }
+  .total-caja strong{ font-size:21px; font-weight:800; white-space:nowrap; margin-left:auto; }
 </style>
 </head>
 <body>
@@ -1598,8 +1598,7 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
   const totalGeneral = conSaldo.reduce((acc, c) => acc + c.saldo, 0);
   const claseTotal = totalGeneral > 0 ? 'pos' : (totalGeneral < 0 ? 'neg' : 'zero');
   const filaTotal = `<tr class="total-row">
-    <td class="nombre" colspan="2">Total a cobrar</td>
-    <td class="saldo ${claseTotal}">${formatMoneda(totalGeneral)}</td>
+    <td colspan="3"><div class="total-caja"><span>Total a cobrar</span><strong>${formatMoneda(totalGeneral)}</strong></div></td>
   </tr>`;
 
   const hayBusqueda = !!searchEl.value.trim();
