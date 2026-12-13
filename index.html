@@ -656,6 +656,19 @@
     table.clientes.saldos td.fecha{ font-size:13.5px; padding-left:2px; padding-right:2px; }
     table.saldos:not(.revision) col:first-child{ width:90px !important; }
   }
+  /* Fecha, nombre/motivo e importe con el mismo tamaño (Clientes y Revisión) */
+  table.clientes.saldos tr.cliente-row td.fecha,
+  table.clientes.saldos tr.cliente-row td.nombre,
+  table.clientes.saldos tr.cliente-row td.saldo,
+  table.clientes.saldos tr.rev-row td.fecha,
+  table.clientes.saldos tr.rev-row td.motivo{ font-size:16px; line-height:1.35; vertical-align:middle; }
+  @media (max-width:480px){
+    table.clientes.saldos tr.cliente-row td.fecha,
+    table.clientes.saldos tr.cliente-row td.nombre,
+    table.clientes.saldos tr.cliente-row td.saldo,
+    table.clientes.saldos tr.rev-row td.fecha,
+    table.clientes.saldos tr.rev-row td.motivo{ font-size:14.5px; }
+  }
 </style>
 </head>
 <body>
