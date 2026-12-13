@@ -630,14 +630,25 @@
     table.clientes.saldos td.nombre{ font-size:14.5px; }
     table.clientes.saldos td.fecha{ font-size:12.5px; padding-left:2px; padding-right:2px; }
     table.clientes.saldos td.saldo{ font-size:15.5px; }
-    table.saldos col:first-child{ width:84px !important; }
-    table.saldos col:last-child{ width:124px !important; }
+    table.saldos:not(.revision) col:first-child{ width:84px !important; }
+    table.saldos:not(.revision) col:last-child{ width:124px !important; }
   }
   table.clientes.saldos tr.total-row td{ background:var(--azul-osc); color:#fff; border:none; border-radius:14px; padding:14px; }
   .total-caja{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; }
   .total-caja span{ font-size:14px; font-weight:800; }
   .total-caja strong{ font-size:21px; font-weight:800; white-space:nowrap; margin-left:auto; }
   table.clientes.saldos tr.cliente-row td.saldo.pos{ color:var(--rojo); }
+  /* Revisión: mismo estilo que Clientes */
+  table.clientes.revision th{ background:var(--azul-osc); color:#fff; border:none; padding:12px 6px; text-transform:none; font-size:13px; letter-spacing:0; }
+  table.clientes.revision th:first-child{ border-radius:14px 0 0 14px; }
+  table.clientes.revision th:last-child{ border-radius:0 14px 14px 0; }
+  table.clientes.revision td.fecha{ color:#1a1f2b; }
+  table.clientes.revision td.motivo{ font-size:14.5px; font-weight:600; padding-left:12px; }
+  table.clientes.revision tr.rev-row.selected td{ background:#dfe9fb; }
+  @media (max-width:480px){
+    table.clientes.revision th{ font-size:12px; padding-left:2px; padding-right:2px; }
+    table.clientes.revision td.motivo{ font-size:13.5px; padding-left:8px; }
+  }
 </style>
 </head>
 <body>
@@ -1912,7 +1923,7 @@ function renderRevisionAgrupada(lista, mensajeVacio){
   mainEl.innerHTML = `
     <div class="stock-table-wrap">
       <div class="clientes-scroll">
-        <table class="clientes">
+        <table class="clientes saldos revision">
           <colgroup>
             <col style="width:96px"><col style="width:96px"><col>
           </colgroup>
