@@ -649,6 +649,13 @@
     table.clientes.revision th{ font-size:12px; padding-left:2px; padding-right:2px; }
     table.clientes.revision td.motivo{ font-size:13.5px; padding-left:8px; }
   }
+  /* Fechas más grandes; nombre más cerca del importe */
+  table.clientes.saldos td.fecha{ font-size:15.5px; }
+  table.clientes.saldos tr.cliente-row td.nombre{ text-align:center; }
+  @media (max-width:480px){
+    table.clientes.saldos td.fecha{ font-size:13.5px; padding-left:2px; padding-right:2px; }
+    table.saldos:not(.revision) col:first-child{ width:90px !important; }
+  }
 </style>
 </head>
 <body>
