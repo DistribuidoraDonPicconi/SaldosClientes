@@ -678,8 +678,8 @@
 
 <div id="login-screen">
   <div class="lock-box">
-    <div class="lock-logo"><img src="icon-192.png" alt="Clientes"></div>
-    <h2>Clientes</h2>
+    <div class="lock-logo"><img src="icon-192.png" alt="Saldos"></div>
+    <h2>Saldos</h2>
     <p>Distribuidora Don Picconi</p>
     <div id="login-checking" class="login-checking">Verificando sesión...</div>
     <div id="google-btn-container" style="display:none;"></div>
@@ -928,7 +928,7 @@
   <header>
     <div class="top-row">
       <div>
-        <h1 id="header-title">Clientes</h1>
+        <h1 id="header-title">Saldos</h1>
         <div class="sub">Distribuidora Don Picconi</div>
       </div>
       <div style="display:flex; gap:22px;">
@@ -2051,7 +2051,7 @@ function render(){
   fabNuevo.classList.toggle('hidden', miRol === 'visitante');
   btnCompartir.classList.remove('hidden');
   if(currentTab === 'clientes'){
-    headerTitle.textContent = 'Clientes';
+    headerTitle.textContent = 'Saldos';
     searchEl.placeholder = 'Buscar cliente...';
     renderClientes(filtro);
   }else if(currentTab === 'movimientos'){
