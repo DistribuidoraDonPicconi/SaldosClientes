@@ -2059,11 +2059,11 @@ function render(){
     searchEl.placeholder = 'Buscar cliente...';
     renderClientes(filtro);
   }else if(currentTab === 'movimientos'){
-    headerTitle.textContent = 'Movimientos';
+    headerTitle.textContent = 'Saldos';
     searchEl.placeholder = 'Buscar movimiento...';
     renderMovimientos(filtro);
   }else{
-    headerTitle.textContent = 'Revisión';
+    headerTitle.textContent = 'Saldos';
     renderRevision();
   }
   restaurarScroll();
