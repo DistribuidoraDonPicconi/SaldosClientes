@@ -1210,6 +1210,7 @@ function ordenValido_(x){
   return !!(x && x['Orden'] && typeof x['Orden'].toMillis === 'function');
 }
 function refrescarVistaLocal_(){
+  guardarScrollActual(); // para no perder la posición al redibujar
   actualizarListaClientes();
   if(currentTab === 'movimientos') irAlFondoMovimientos = true;
   render();
@@ -1713,6 +1714,7 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
     tr.addEventListener('click', () => {
       const sec = tr.closest('tbody').dataset.seccion;
       colapsoSecciones.set(sec, !seccionColapsada_(sec));
+      guardarScrollActual();
       render();
     });
   });
@@ -1721,6 +1723,7 @@ function renderTablaClientesAgrupada(lista, mensajeVacio){
     tr.addEventListener('click', () => {
       const clave = tr.closest('tbody').dataset.grupo;
       colapsoClientes.set(clave, !estaColapsadoCliente_(clave));
+      guardarScrollActual();
       render();
     });
   });
@@ -1967,6 +1970,7 @@ function renderRevisionAgrupada(lista, mensajeVacio){
       const cat = tr.closest('tbody').dataset.grupo;
       if(categoriasColapsadasRevision.has(cat)) categoriasColapsadasRevision.delete(cat);
       else categoriasColapsadasRevision.add(cat);
+      guardarScrollActual();
       render();
     });
   });
