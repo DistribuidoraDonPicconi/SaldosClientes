@@ -2004,7 +2004,7 @@ function renderRevision(){
 // no hay nada que precalcular; se deja la función porque la llaman al
 // cargar los datos.
 function actualizarListaClientes(){
-  if(typeof comboRender_ === 'function' && comboAbierto_()) comboRender_();
+  if(typeof comboRender_ === 'function' && comboAbierto_()) comboRender_(true);
 }
 
 /* ============== Scroll / tabs ============== */
@@ -2865,19 +2865,26 @@ function escHTML_(t){
 }
 function comboAbierto_(){ return !comboLista.hidden; }
 
-function comboRender_(){
+// verTodos: true al abrir la lista (foco, clic o flechita); false mientras se escribe.
+function comboRender_(verTodos){
   const nombres = clientes.map(c => String(c['Cliente'] || '').trim()).filter(Boolean)
     .sort((a, b) => a.localeCompare(b, 'es'));
   const texto = nmCliente.value.trim();
   const q = normBusqueda_(texto);
-  // Si lo escrito ya es un cliente exacto (p.ej. al editar), se muestran
-  // todos para poder cambiarlo; si no, se filtra por lo tipeado.
   const exacto = q && nombres.some(n => normBusqueda_(n) === q);
-  let lista = (!q || exacto) ? nombres : nombres.filter(n => normBusqueda_(n).includes(q));
-  if(q && !exacto){
-    // Primero los que empiezan con lo escrito, después los que lo contienen.
-    lista = lista.filter(n => normBusqueda_(n).startsWith(q))
-      .concat(lista.filter(n => !normBusqueda_(n).startsWith(q)));
+  // Al escribir siempre se filtra, aunque el nombre ya esté completo. Solo al abrir
+  // la lista con un cliente ya cargado (p.ej. al editar) se muestran todos.
+  const filtrar = !!q && !(verTodos && exacto);
+  let lista = nombres;
+  if(filtrar){
+    // Primero la coincidencia exacta, después los que empiezan con lo escrito
+    // y al final los que lo contienen.
+    const puesto = n => {
+      const t = normBusqueda_(n);
+      return t === q ? 0 : (t.startsWith(q) ? 1 : 2);
+    };
+    lista = nombres.filter(n => normBusqueda_(n).includes(q))
+      .sort((a, b) => puesto(a) - puesto(b)); // el orden alfabético se mantiene dentro de cada puesto
   }
   comboItems_ = lista;
   comboIdx_ = -1;
@@ -2888,7 +2895,7 @@ function comboRender_(){
   }
   comboLista.innerHTML = lista.map((n, i) => {
     let html = escHTML_(n);
-    if(q && !exacto){
+    if(filtrar){
       const pos = normBusqueda_(n).indexOf(q);
       // normBusqueda_ puede cambiar el largo si hay tildes combinadas; solo
       // resaltamos cuando los largos coinciden.
@@ -2898,13 +2905,15 @@ function comboRender_(){
     }
     return '<li role="option" data-i="' + i + '">' + html + '</li>';
   }).join('');
+  // Deja marcado el cliente que coincide exacto, así Enter lo elige.
+  if(exacto && comboAbierto_()) comboMarcar_(lista.findIndex(n => normBusqueda_(n) === q));
 }
 
-function comboAbrir_(){
-  comboRender_();
+function comboAbrir_(verTodos){
   comboLista.hidden = false;
   comboWrap.classList.add('abierto');
   nmCliente.setAttribute('aria-expanded', 'true');
+  comboRender_(verTodos);
 }
 function comboCerrar_(){
   comboLista.hidden = true;
@@ -2927,11 +2936,11 @@ function comboElegir_(nombre){
   nmImporte.focus();
 }
 
-nmCliente.addEventListener('focus', comboAbrir_);
-nmCliente.addEventListener('click', () => { if(!comboAbierto_()) comboAbrir_(); });
-nmCliente.addEventListener('input', () => { if(!comboAbierto_()) comboAbrir_(); else comboRender_(); });
+nmCliente.addEventListener('focus', () => comboAbrir_(true));
+nmCliente.addEventListener('click', () => { if(!comboAbierto_()) comboAbrir_(true); });
+nmCliente.addEventListener('input', () => { if(!comboAbierto_()) comboAbrir_(false); else comboRender_(false); });
 nmCliente.addEventListener('keydown', e => {
-  if(e.key === 'ArrowDown'){ e.preventDefault(); if(!comboAbierto_()) comboAbrir_(); comboMarcar_(comboIdx_ + 1); }
+  if(e.key === 'ArrowDown'){ e.preventDefault(); if(!comboAbierto_()) comboAbrir_(true); comboMarcar_(comboIdx_ + 1); }
   else if(e.key === 'ArrowUp'){ e.preventDefault(); if(comboAbierto_()) comboMarcar_(comboIdx_ - 1); }
   else if(e.key === 'Enter'){
     if(comboAbierto_() && comboIdx_ >= 0){ e.preventDefault(); comboElegir_(comboItems_[comboIdx_]); }
@@ -2941,7 +2950,21 @@ nmCliente.addEventListener('keydown', e => {
   else if(e.key === 'Escape' && comboAbierto_()){ e.stopPropagation(); comboCerrar_(); }
   else if(e.key === 'Tab'){ comboCerrar_(); }
 });
-nmCliente.addEventListener('blur', () => { setTimeout(comboCerrar_, 120); });
+// Nombre tal como está cargado en Clientes (ignora mayúsculas y tildes).
+function nombreOficial_(texto){
+  const q = normBusqueda_(texto);
+  const c = q && clientes.find(x => normBusqueda_(x['Cliente']) === q);
+  return c ? String(c['Cliente']).trim() : '';
+}
+nmCliente.addEventListener('blur', () => {
+  const oficial = nombreOficial_(nmCliente.value);
+  if(oficial && oficial !== nmCliente.value){
+    nmCliente.value = oficial;
+    actualizarRepartoSegunCliente();
+    actualizarSaldosPreview();
+  }
+  setTimeout(comboCerrar_, 120);
+});
 
 // mousedown con preventDefault: evita que el input pierda el foco antes
 // de registrar el toque en una opción o en la flechita.
@@ -2952,7 +2975,7 @@ comboLista.addEventListener('click', e => {
 });
 comboToggle.addEventListener('click', () => {
   if(comboAbierto_()){ comboCerrar_(); }
-  else { nmCliente.focus(); comboAbrir_(); }
+  else { nmCliente.focus(); comboAbrir_(true); }
 });
 nmFecha.addEventListener('input', actualizarSaldosPreview);
 nmFecha.addEventListener('change', actualizarSaldosPreview);
@@ -3503,7 +3526,8 @@ nrGuardar.addEventListener('click', async () => {
 btnGuardar.addEventListener('click', async () => {
   nuevoError.textContent = '';
 
-  const cliente = nmCliente.value.trim();
+  // Se guarda siempre con el nombre oficial, para no separar el saldo del cliente.
+  const cliente = nombreOficial_(nmCliente.value) || nmCliente.value.trim();
   const reparto = nmReparto.value.trim();
 
   if(!cliente){
