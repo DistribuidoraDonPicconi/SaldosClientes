@@ -2292,7 +2292,11 @@ function fechaCorteSaldos_(){
     .map(c => fechaComparable_(c['Fecha Último Movimiento']))
     .filter(t => Number.isFinite(t));
   const corte = tiempos.length ? new Date(Math.max(...tiempos)) : new Date();
-  if(tiempos.length) corte.setDate(corte.getDate() + 1);
+  if(tiempos.length){
+    // Avanza hasta el próximo lunes (1) o jueves (4), siempre posterior al último registro
+    do{ corte.setDate(corte.getDate() + 1); }
+    while(corte.getDay() !== 1 && corte.getDay() !== 4);
+  }
   return formatFecha(fechaLocalInput(corte));
 }
 
