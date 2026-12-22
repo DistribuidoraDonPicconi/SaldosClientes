@@ -571,7 +571,7 @@
   .fecha-campo .fecha-icono svg{ width:19px; height:19px; }
   .fecha-campo .fecha-icono:active{ opacity:0.6; }
   #fecha-modal{
-    position:fixed; inset:0; z-index:180;
+    position:fixed; inset:0; z-index:250;
     background:rgba(17,22,36,0.55);
     display:flex; align-items:flex-end; justify-content:center;
   }
@@ -738,6 +738,9 @@
 <div id="compartir-texto-modal" class="hidden">
   <div class="compartir-box">
     <h3>Saldos en texto</h3>
+    <label style="display:block; margin-bottom:10px; text-align:left; font-weight:700; font-size:13px;">Fecha de corte
+      <input type="hidden" id="texto-corte" data-fecha>
+    </label>
     <div class="texto-partes" id="texto-partes"></div>
     <pre class="texto-preview" id="texto-preview"></pre>
     <div class="compartir-actions">
@@ -2283,24 +2286,45 @@ btnCompartirWhatsapp.addEventListener('click', async () => {
 // Arma el texto para WhatsApp: encabezado en negrita, y por cada Reparto
 // un título en negrita con su subtotal + un bloque de monoespaciado
 // (```) con nombres y saldos alineados en columnas.
-// Fecha de corte de "Saldos hasta el ...": la fecha de último movimiento más reciente de los
-// clientes del Reparto 3, más un día. Vale para todos los repartos. Si el Reparto 3 no tiene
-// ninguna fecha, se usa la de hoy.
-function fechaCorteSaldos_(){
+// Fecha de corte propuesta (YYYY-MM-DD): el primer lunes o jueves desde el último movimiento
+// del Reparto 3 (incluido ese día). Si el Reparto 3 no tiene ninguna fecha, la de hoy.
+// Se puede cambiar en la ventana de compartir.
+function fechaCortePropuesta_(){
   const tiempos = clientes
     .filter(c => String(c['Reparto'] || '').trim() === 'Reparto 3')
     .map(c => fechaComparable_(c['Fecha Último Movimiento']))
     .filter(t => Number.isFinite(t));
   const corte = tiempos.length ? new Date(Math.max(...tiempos)) : new Date();
   if(tiempos.length){
-    // Avanza hasta el próximo lunes (1) o jueves (4), siempre posterior al último registro
-    do{ corte.setDate(corte.getDate() + 1); }
-    while(corte.getDay() !== 1 && corte.getDay() !== 4);
+    while(corte.getDay() !== 1 && corte.getDay() !== 4) corte.setDate(corte.getDate() + 1);
   }
-  return formatFecha(fechaLocalInput(corte));
+  return fechaLocalInput(corte);
 }
 
-function armarTextoSaldos_(lista){
+// Saldo y último movimiento de cada cliente contando solo lo cargado hasta la fecha de corte.
+// Respeta el buscador y deja afuera a los que a esa fecha estaban en $0.
+function saldosAlCorte_(corte){
+  const limite = fechaComparable_(corte);
+  const acumulado = {};
+  movimientos.forEach(m => {
+    const t = fechaComparable_(m['Fecha']);
+    if(!(t <= limite)) return;
+    const nombre = String(m['Cliente'] || '').trim();
+    const a = acumulado[nombre] || (acumulado[nombre] = { saldo: 0, t: -Infinity, fecha: '' });
+    a.saldo += (parseFloat(m['Importe']) || 0) - (parseFloat(m['Entregó']) || 0);
+    if(t >= a.t){ a.t = t; a.fecha = m['Fecha']; }
+  });
+  const filtro = searchEl.value.trim().toLowerCase();
+  return calcularSaldosClientes()
+    .filter(c => !filtro || `${c.nombre} ${c.reparto}`.toLowerCase().includes(filtro))
+    .map(c => {
+      const a = acumulado[c.nombre];
+      return Object.assign({}, c, { saldo: a ? Math.round(a.saldo * 100) / 100 : 0, fecha: a ? a.fecha : '' });
+    })
+    .filter(c => c.saldo !== 0);
+}
+
+function armarTextoSaldos_(lista, corte){
   const redondear = n => Math.round((n + Number.EPSILON) * 100) / 100;
   const total = redondear(lista.reduce((acc, c) => acc + c.saldo, 0));
 
@@ -2314,7 +2338,7 @@ function armarTextoSaldos_(lista){
   const lineas = [];
   lineas.push('*SALDOS DE CLIENTES*');
   lineas.push('Distribuidora Don Picconi');
-  lineas.push(`Saldos hasta el ${fechaCorteSaldos_()}`);
+  lineas.push(`Saldos hasta el ${formatFecha(corte)}`);
   // Resumen: Granja por un lado, los Repartos por otro, y el total general al final.
   const resumenGrupo = (titulo, cats) => {
     const activas = cats.filter(cat => grupos[cat] && grupos[cat].length);
@@ -2346,7 +2370,7 @@ function armarTextoSaldos_(lista){
     const subtotal = redondear(items.reduce((acc, c) => acc + c.saldo, 0));
 
     const l = [];
-    l.push(`Saldos hasta el ${fechaCorteSaldos_()}`);
+    l.push(`Saldos hasta el ${formatFecha(corte)}`);
     l.push(`━━━━━━━━━━━━━━`);
     l.push(`*${cat.toUpperCase()}* (${items.length})`);
     l.push(`*${formatMoneda(subtotal)}*`);
@@ -2379,22 +2403,35 @@ function elegirParteSaldos_(i){
   [...textoPartesBox.children].forEach((b, n) => b.classList.toggle('activa', n === i));
 }
 
-function abrirCompartirTexto(){
-  if(!ultimaListaClientesVisible.length){
-    alert('No hay clientes para compartir.');
-    return;
-  }
-  // Un mensaje para el resumen y uno por cada reparto.
-  textoSaldosPartes = armarTextoSaldos_(ultimaListaClientesVisible);
+const inputCorte = document.getElementById('texto-corte');
+let parteActiva = 0;
+
+// Arma los mensajes (resumen y uno por reparto) con la fecha de corte elegida.
+function generarPartesSaldos_(){
+  const corte = inputCorte.value;
+  textoSaldosPartes = armarTextoSaldos_(saldosAlCorte_(corte), corte);
   textoPartesBox.innerHTML = '';
   textoSaldosPartes.forEach((p, n) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = (n + 1) + '. ' + p.etiqueta;
-    b.addEventListener('click', () => elegirParteSaldos_(n));
+    b.addEventListener('click', () => { parteActiva = n; elegirParteSaldos_(n); });
     textoPartesBox.appendChild(b);
   });
-  elegirParteSaldos_(0);
+  if(parteActiva >= textoSaldosPartes.length) parteActiva = 0;
+  elegirParteSaldos_(parteActiva);
+}
+
+inputCorte.addEventListener('change', generarPartesSaldos_);
+
+function abrirCompartirTexto(){
+  if(!clientes.length){
+    alert('No hay clientes para compartir.');
+    return;
+  }
+  parteActiva = 0;
+  inputCorte.value = fechaCortePropuesta_();
+  generarPartesSaldos_();
   compartirTextoModal.classList.remove('hidden');
 }
 
