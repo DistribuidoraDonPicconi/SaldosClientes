@@ -367,7 +367,7 @@
   }
   #compartir-texto-modal.hidden{ display:none; }
   .texto-partes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
-  .texto-partes button:last-child:nth-child(odd){ grid-column:1 / -1; }
+  .texto-partes button:last-child{ grid-column:1 / -1; }
   .compartir-box .texto-partes button{ width:100%; min-width:0; padding:10px 12px; font-size:14px; background:var(--azul-suave); color:var(--azul-osc); }
   .compartir-box .texto-partes button.activa{ background:var(--azul); color:#fff; }
   .texto-preview{
@@ -2385,6 +2385,9 @@ function armarTextoSaldos_(lista, corte){
     partes.push({ etiqueta: cat, texto: l.join('\n') });
   });
 
+  // El Resumen va al final de los botones.
+  partes.push(partes.shift());
+
   return partes;
 }
 
@@ -2404,7 +2407,7 @@ function elegirParteSaldos_(i){
 }
 
 const inputCorte = document.getElementById('texto-corte');
-let parteActiva = 0;
+let parteActiva = 'Resumen';
 
 // Arma los mensajes (resumen y uno por reparto) con la fecha de corte elegida.
 function generarPartesSaldos_(){
@@ -2415,11 +2418,12 @@ function generarPartesSaldos_(){
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = (n + 1) + '. ' + p.etiqueta;
-    b.addEventListener('click', () => { parteActiva = n; elegirParteSaldos_(n); });
+    b.addEventListener('click', () => { parteActiva = p.etiqueta; elegirParteSaldos_(n); });
     textoPartesBox.appendChild(b);
   });
-  if(parteActiva >= textoSaldosPartes.length) parteActiva = 0;
-  elegirParteSaldos_(parteActiva);
+  let activa = textoSaldosPartes.findIndex(p => p.etiqueta === parteActiva);
+  if(activa < 0) activa = textoSaldosPartes.length - 1;
+  elegirParteSaldos_(activa);
 }
 
 inputCorte.addEventListener('change', generarPartesSaldos_);
@@ -2429,7 +2433,7 @@ function abrirCompartirTexto(){
     alert('No hay clientes para compartir.');
     return;
   }
-  parteActiva = 0;
+  parteActiva = 'Resumen';
   inputCorte.value = fechaCortePropuesta_();
   generarPartesSaldos_();
   compartirTextoModal.classList.remove('hidden');
