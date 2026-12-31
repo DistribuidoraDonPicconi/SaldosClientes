@@ -2336,8 +2336,7 @@ function armarTextoSaldos_(lista, corte){
   const categorias = [...CONFIG.REPARTOS, 'Sin reparto'].filter(cat => grupos[cat] && grupos[cat].length);
 
   const lineas = [];
-  lineas.push('*SALDOS DE CLIENTES*');
-  lineas.push('Distribuidora Don Picconi');
+  lineas.push('*RESUMEN DE SALDOS*');
   lineas.push(`Saldos hasta el ${formatFecha(corte)}`);
   // Resumen: Granja por un lado, los Repartos por otro, y el total general al final.
   const resumenGrupo = (titulo, cats) => {
