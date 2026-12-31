@@ -2335,30 +2335,22 @@ function armarTextoSaldos_(lista, corte){
   });
   const categorias = [...CONFIG.REPARTOS, 'Sin reparto'].filter(cat => grupos[cat] && grupos[cat].length);
 
-  const lineas = [];
-  lineas.push('*RESUMEN DE SALDOS*');
-  lineas.push(`Saldos hasta el ${formatFecha(corte)}`);
-  // Resumen: Granja por un lado, los Repartos por otro, y el total general al final.
-  const resumenGrupo = (titulo, cats) => {
-    const activas = cats.filter(cat => grupos[cat] && grupos[cat].length);
-    if(!activas.length) return 0;
-    lineas.push('');
-    lineas.push(`*${titulo}*`);
-    let subGrupo = 0;
-    activas.forEach(cat => {
-      const sub = redondear(grupos[cat].reduce((acc, c) => acc + c.saldo, 0));
-      subGrupo += sub;
-      lineas.push(`• ${cat} (${grupos[cat].length}): *${formatMoneda(sub)}*`);
-    });
-    lineas.push(`*Total ${formatMoneda(redondear(subGrupo))}*`);
-    return subGrupo;
-  };
-  resumenGrupo('Granja', categorias.filter(cat => cat === 'Granja'));
-  resumenGrupo('Repartos', categorias.filter(cat => cat !== 'Granja'));
+  // Resumen: encabezado, una línea por categoría (Granja y cada Reparto) y el total general.
+  const hayGranja = categorias.includes('Granja');
+  const hayRepartos = categorias.some(cat => cat !== 'Granja');
+  const tituloResumen = [hayGranja ? 'Granja' : '', hayRepartos ? 'Repartos' : ''].filter(Boolean).join(' y ');
 
-  lineas.push('');
-  lineas.push('*Total General*');
-  lineas.push(`*${formatMoneda(total)}*`);
+  const lineas = [];
+  lineas.push(`Saldos hasta el ${formatFecha(corte)}`);
+  lineas.push(`━━━━━━━━━━━━━━`);
+  lineas.push('*RESUMEN DE SALDOS*');
+  lineas.push(`━━━━━━━━━━━━━━`);
+  lineas.push(`*${tituloResumen}*`);
+  categorias.forEach(cat => {
+    const sub = redondear(grupos[cat].reduce((acc, c) => acc + c.saldo, 0));
+    lineas.push(`• ${cat} (${grupos[cat].length}): *${formatMoneda(sub)}*`);
+  });
+  lineas.push(`*Total General: ${formatMoneda(total)}*`);
 
   const partes = [{ etiqueta: 'Resumen', texto: lineas.join('\n') }];
 
